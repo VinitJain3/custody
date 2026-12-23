@@ -28,9 +28,7 @@ Reset the demo first.
 1. **R-1, automatic approval.** As Meera, open R-1. It was approved by `DW-READ-USAGE` and issued. Samir sees it under the team's requests.
 2. **R-2, narrower approval.** As Tool Admin, open R-2 and choose "Approve narrower access". Omar gets a 7-day loan for settings on six projects. Katrin sees the outcome.
 3. **R-3, no new key.** As Chloe, open R-3. It was settled with the Sales Dashboard. Nadia was asked to share it and Elena was told.
-4. **R-4, emergency.** As Tool Admin, open R-4 (or press "+10 min" and use Backup Admin), confirm the safety check and approve. Press "+1 day": the key expires into review, which Security completes.
-
-To see failure and retry, tick "Fail next issuance" before an approval.
+4. **R-4, emergency.** As Tool Admin, open R-4, confirm the safety check and approve. The key lasts 24 hours and then goes to Security for review.
 
 ## Asking for a key
 
@@ -44,7 +42,7 @@ The workbook's four requests have already been sent when the demo starts. R-1 is
 
 | Rule | Where |
 |---|---|
-| Ignored review: manager at day 3, department head at day 7, decision by day 14 | Use +1 day / +30 days, then "Reviews waiting" |
+| Ignored review: manager at day 3, department head at day 7, decision by day 14 | "Reviews waiting"; runs over days, covered by the tests |
 | Important keys are never cut off silently | Critical keys don't auto-expire; long loans outlast the 14-day follow-up |
 | Borrower leaves: new borrower within 14 days | Security, Checks & rules, "Someone is leaving" |
 | Unused 6 months: check, pause 14 days, turn off | Open K-12 as Tool Admin |
@@ -78,7 +76,7 @@ src/server/views.ts      read models with visibility rules
 - Every transition checks the current state, the user and the conditions in one all-or-nothing step, then writes an audit event and notifications.
 - The audit log is only ever added to by the app. Because it lives in the browser, a real product would keep it on a server.
 - `prisma/schema.prisma` describes the data a real version would store.
-- Time runs on a demo clock starting 22 December 2026, 14:10 UTC.
+- Time starts at 22 December 2026, 14:10 UTC and runs at real speed. Rules that take days are covered by the tests.
 - Time-driven work runs when the app is called, which open screens do every few seconds. A real deployment needs a scheduled worker.
 
 ## Data
