@@ -2,36 +2,24 @@
 
 > Every key has a borrower, a purpose, an access limit, and a lifecycle. No complete record, no key.
 
-A database-backed prototype for credential accountability at the fictional company Kestrel. All integrations are **simulated** and no real secrets are ever created, stored or shown.
+A clickable prototype for credential accountability at the fictional company Kestrel. All integrations are **simulated** and no real secrets are ever created, stored or shown.
 
 ## Run it
 
-Needs Node.js 20.11 or later. PostgreSQL comes from npm, so nothing else has to be installed.
+Needs Node.js 20.11 or later. There is no database and nothing to configure.
 
 ```bash
 npm install
-cp .env.example .env      # if you don't already have one
-npm run db                # terminal 1: PostgreSQL on port 5433, keep it running
-npm run setup             # terminal 2: client, migrations, seed
-npm run dev               # http://localhost:3000
+npm run dev    # http://localhost:3000
 ```
 
-Prefer Docker? Use `docker compose up -d` instead of `npm run db`.
-
-| Variable | Meaning |
-|---|---|
-| `DATABASE_URL` | PostgreSQL connection |
-| `DEMO_PASSWORD` | Password of every seeded account |
-| `DEMO_MODE` | `true` shows the account selector, demo clock, failure switch and reset |
-| `COOKIE_SECURE` | Set to `true` when served over HTTPS |
-
-Set `DEMO_MODE=false` before putting this anywhere other people can reach. In demo mode anyone can sign in as any seeded user, including Security.
+The spreadsheet's 32 keys and 4 requests are built in. Changes are saved in your browser only. "Reset demo" puts everything back, and it also starts fresh after 12 hours without use. This is a demo: anyone can sign in as any person, and nothing is protected.
 
 ## Accounts
 
 The sign-in page has a one-click selector. Emails are `first.last@kestrel.demo`, for example `tool.admin@kestrel.demo`. New sign-ups are always requesters.
 
-To use two people at once, open a second browser or a private window. Screens refresh every few seconds.
+To use two people at once, open a second tab: each tab has its own sign-in and they share the same data. A private window or another browser has its own copy.
 
 ## The four demo journeys
 
@@ -68,18 +56,9 @@ The workbook's four requests have already been sent when the demo starts. R-1 is
 
 Demo assumptions the workbook doesn't cover: Finance Systems owns billing and finance data, Marketing owns CRM data, other customer data falls to Security, and "Department Head" is a demo account. Reminders and escalations run while the app is in use; messages stay inside the app.
 
-## The single-page prototype
-
-`prototype/index.html` is the clickable prototype: the four requests, for the requester and the person deciding. It needs no database or sign-in and saves in the visitor's browser. `vercel.json` makes Vercel serve it. To host the full app below instead, delete `vercel.json`.
-
 ## Put it online (Vercel)
 
-1. Import this repository at vercel.com/new.
-2. In the project's Storage tab, add a Postgres database (Neon). This sets `DATABASE_URL`.
-3. Add `DEMO_MODE` = `true` and `DEMO_PASSWORD` = any demo-only password.
-4. Deploy again. The first build creates the tables and loads the demo data.
-
-The hosted demo is open to anyone: visitors sign in with one click and can change or reset the data. It resets itself when someone arrives more than two hours after the last reset.
+Import this repository at vercel.com/new and deploy. No database or environment variables are needed. Each visitor gets their own copy of the demo.
 
 ## How it works
 
@@ -91,14 +70,16 @@ src/server/requests.ts   drafts, validation, submit, decisions
 src/server/tick.ts       issuance jobs, escalation, expiry, reminders
 src/server/lifecycle.ts  renew, narrow, reassign, suspend, replace, recall, turn off
 src/server/provider.ts   credential provider adapter (simulator)
+src/server/router.ts     takes the screens' calls and applies who may see and do what
+src/server/db.ts         in-memory tables saved in the browser (no database)
 src/server/views.ts      read models with visibility rules
-src/app/api              one JSON API with server-side authorization
 ```
 
-- Every transition checks the current state, the user and the conditions inside a database transaction, then writes an audit event and notifications.
-- `AuditEvent` rejects updates and deletes through a database trigger. Demo reset truncates the tables and records that it did.
+- Every transition checks the current state, the user and the conditions in one all-or-nothing step, then writes an audit event and notifications.
+- The audit log is only ever added to by the app. Because it lives in the browser, a real product would keep it on a server.
+- `prisma/schema.prisma` describes the data a real version would store.
 - Time runs on a demo clock starting 22 December 2026, 14:10 UTC.
-- Time-driven work runs when the API is called, which open screens do every few seconds. A real deployment needs a scheduled worker.
+- Time-driven work runs when the app is called, which open screens do every few seconds. A real deployment needs a scheduled worker.
 
 ## Data
 
@@ -115,9 +96,9 @@ Added for the demo, because the workbook does not hold them (see `src/server/cat
 
 ```bash
 npm run test:policy
-npm run test:e2e     # needs the app running; resets the demo data
+npm run test:e2e
 ```
 
 ## Not production ready
 
-No rate limiting on sign-in, no single sign-on, no email or Slack delivery, no real vault or tool integration, no background worker, and no automatic handling of unused keys or departing employees.
+No server, no real sign-in or security, no email or Slack delivery, no real vault or tool integration, no background worker, and no automatic handling of unused keys or departing employees.

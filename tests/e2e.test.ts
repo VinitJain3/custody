@@ -1,24 +1,28 @@
-/** End-to-end journeys against a running server. Resets the demo data first. Run: npm run test:e2e */
+/** End-to-end journeys through the same calls the screens make. Run: npm run test:e2e */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { handle, setSignedIn } from "../src/server/router";
+import { db } from "../src/server/db";
+import { DEMO_PASSWORD } from "../src/server/password";
 
-const BASE = process.env.BASE_URL ?? "http://localhost:3000";
-const PASSWORD = process.env.DEMO_PASSWORD ?? /DEMO_PASSWORD="?([^"\n]+)/.exec(readFileSync(".env", "utf8"))![1];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/* Each person is a signed-in id; calls are queued so the id can't change mid-call. */
+let turn: Promise<unknown> = Promise.resolve();
+const as = <T>(id: string | null, fn: () => Promise<T>) => { const next = turn.then(() => { setSignedIn(id); return fn(); }); turn = next.catch(() => {}); return next; };
 
 async function session(name: string) {
   const email = `${name.toLowerCase().replace(/[^a-z]+/g, ".")}@kestrel.demo`;
-  const res = await fetch(`${BASE}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: PASSWORD }) });
-  assert.equal(res.status, 200, `login ${name}`);
-  const cookie = res.headers.get("set-cookie")!.split(";")[0];
-  const call = async (path: string, method = "GET", body?: unknown, expected = 200) => {
-    const r = await fetch(`${BASE}/api/${path}`, { method, headers: { cookie, ...(method === "GET" ? {} : { "content-type": "application/json" }) }, body: method === "GET" ? undefined : JSON.stringify(body ?? {}) });
-    const text = await r.text();
-    assert.equal(r.status, expected, `${name} ${method} ${path} -> ${r.status} ${text.slice(0, 300)}`);
-    return (text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text) as any;
+  const id = await as(null, async () => {
+    const res = await handle("POST", "auth/login", { email, password: DEMO_PASSWORD });
+    assert.equal(res.status, 200, `login ${name}`);
+    return (await db.user.findUniqueOrThrow({ where: { email } })).id;
+  });
+  return async (path: string, method = "GET", body?: unknown, expected = 200) => {
+    const r = await as(id, () => handle(method, path, body));
+    assert.equal(r.status, expected, `${name} ${method} ${path} -> ${r.status} ${JSON.stringify(r.data).slice(0, 300)}`);
+    return r.data as any;
   };
-  return call;
 }
 type Call = Awaited<ReturnType<typeof session>>;
 async function until(call: Call, id: string, state: string) {
@@ -37,14 +41,12 @@ test("sign in and reset", async () => {
 });
 
 test("authorization boundaries", async () => {
-  const anon = await fetch(`${BASE}/api/inventory`); assert.equal(anon.status, 401);
+  assert.equal((await as(null, () => handle("GET", "inventory"))).status, 401);
   await meera("inventory", "GET", undefined, 403);
   await meera("audit", "GET", undefined, 403);
   await meera("requests/R-2", "GET", undefined, 403);
   await meera("requests/R-2/submit", "POST", {}, 403);
   await meera("credentials/K-05", "GET", undefined, 403);
-  const cross = await fetch(`${BASE}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json", origin: "http://evil.example" }, body: "{}" });
-  assert.equal(cross.status, 403);
   await omar("requests/R-2", "PATCH", { state: "APPROVED" }, 400);
 });
 
@@ -214,16 +216,14 @@ test("narrowing, reassignment and revocation", async () => {
 });
 
 test("a new account is always a requester", async () => {
-  const teams = await (await fetch(`${BASE}/api/auth/teams`)).json();
+  const teams = await as(null, async () => (await handle("GET", "auth/teams")).data);
   const email = "new.person@kestrel.demo";
-  const post = (body: object) => fetch(`${BASE}/api/auth/signup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const body = { name: "New Person", email, password: PASSWORD, teamId: teams[0].id, roleKey: "SECURITY" };
-  assert.equal((await post({ ...body, password: "short" })).status, 400);
-  const res = await post(body);
-  assert.equal(res.status, 200);
-  const me = await (await fetch(`${BASE}/api/me`, { headers: { cookie: res.headers.get("set-cookie")!.split(";")[0] } })).json();
+  const post = (body: object) => as(null, async () => (await handle("POST", "auth/signup", body)).status);
+  const body = { name: "New Person", email, password: DEMO_PASSWORD, teamId: teams[0].id, roleKey: "SECURITY" };
+  assert.equal(await post({ ...body, password: "short" }), 400);
+  const me = await as(null, async () => { assert.equal((await handle("POST", "auth/signup", body)).status, 200); return (await handle("GET", "me")).data; });
   assert.equal(me.user.role, "REQUESTER");
-  assert.equal((await post(body)).status, 409);
+  assert.equal(await post(body), 409);
 });
 
 test("R-3: Nadia is asked and answers", async () => {

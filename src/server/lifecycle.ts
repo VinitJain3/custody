@@ -80,7 +80,6 @@ export async function lifecycle(u: CurrentUser, keyId: string, input: unknown) {
   const a = p.data;
   return tx(async (t) => {
     const { c, l } = await visibleCredential(t, u, keyId);
-    await t.$queryRaw`SELECT id FROM "Credential" WHERE id = ${c.id} FOR UPDATE`;
     const can = abilities(u, c, l, await now(t));
     const allowed = a.action === "acceptTransfer" || a.action === "declineTransfer" ? can.respondTransfer : can[a.action];
     if (!allowed) throw forbid();

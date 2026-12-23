@@ -2,9 +2,9 @@
  * Loads the demo organisation, the 32 keys and 4 requests. Source values come from data/kestrel.json,
  * which scripts/extract-workbook.py produces from the workbook. Missing facts stay empty (shown as Unknown).
  */
-import bcrypt from "bcryptjs";
 import data from "../../data/kestrel.json";
-import { db } from "./db";
+import { clear, db } from "./db";
+import { DEMO_PASSWORD, passwordHash as hashOf } from "./password";
 import { DEMO_START } from "./clock";
 import { riskLevel } from "./policy";
 import catalogue from "./catalogue";
@@ -16,13 +16,11 @@ const unknown = (v?: string) => (!v || v === "Unknown" ? null : v);
 const email = (name: string) => `${name.toLowerCase().replace(/[^a-z]+/g, ".")}@kestrel.demo`;
 
 export async function seed(by: { name: string; roleKey: string } | null = null, isReset = false) {
-  const password = process.env.DEMO_PASSWORD;
-  if (!password) throw new Error("Set DEMO_PASSWORD in .env");
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await hashOf(DEMO_PASSWORD);
   await db.$transaction(async (t) => {
     // Keep sessions working across a reset by keeping stable user IDs.
     const sessions = await t.session.findMany();
-    await t.$executeRawUnsafe(`TRUNCATE "AuditEvent","Notification","IssuanceJob","Incident","Approval","Loan","Request","Credential","AccessTemplate","Resource","Tool","Session","Team","User","Role","Setting" RESTART IDENTITY CASCADE`);
+    clear();
     await t.setting.create({ data: { id: 1, demoAnchor: DEMO_START, realAnchor: new Date() } });
     await t.role.createMany({ data: [{ key: "REQUESTER", name: "Requester" }, { key: "MANAGER", name: "Manager / business approver" }, { key: "TOOL_ADMIN", name: "Tool administrator" }, { key: "SECURITY", name: "Security administrator" }] });
     for (const name of catalogue.teams) await t.team.create({ data: { id: slug(name), name } });
@@ -69,7 +67,7 @@ export async function seed(by: { name: string; roleKey: string } | null = null, 
       if (await t.user.findUnique({ where: { id: s.userId } })) await t.session.create({ data: s });
     }
     await t.auditEvent.create({ data: { actorName: by?.name ?? "Seed script", role: by?.roleKey ?? "SYSTEM", action: isReset ? "Demo reset" : "Demo data loaded", category: "security", subjectType: "system", subjectId: "demo", reason: `${data.keys.length} keys and ${data.requests.length} requests from the workbook`, at: DEMO_START } });
-  }, { timeout: 60_000 });
+  });
   await sendRequests();
 }
 

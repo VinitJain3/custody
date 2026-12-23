@@ -289,7 +289,6 @@ export async function decide(u: CurrentUser, publicId: string, input: unknown) {
   return tx(async (t) => {
     const r = await getRequest(t, publicId);
     // Serialise decisions on the same request, so two approvers can't both be "last".
-    await t.$queryRaw`SELECT id FROM "Request" WHERE id = ${r.id} FOR UPDATE`;
     if (r.requesterId === u.id || r.borrowerId === u.id) throw forbid("You can't approve your own request.");
     const fresh = await getRequest(t, publicId);
     if (fresh.state !== "AWAITING_APPROVAL") throw conflict("This request is no longer waiting for a decision.");

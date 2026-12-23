@@ -1,6 +1,0 @@
-{
-  "framework": null,
-  "installCommand": "echo no install",
-  "buildCommand": "echo static page",
-  "outputDirectory": "prototype"
-}

@@ -159,8 +159,6 @@ async function turnOffPaused(t: Tx, at: Date) {
 export async function tick() {
   if (!(await db.setting.findUnique({ where: { id: 1 } }))) return;
   await tx(async (t) => {
-    const [{ locked }] = await t.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(7001) AS locked`;
-    if (!locked) return;
     const at = await now(t);
     await runJobs(t, at);
     await escalate(t, at);

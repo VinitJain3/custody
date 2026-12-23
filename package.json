@@ -3,20 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "db": "tsx scripts/db.ts",
-    "setup": "prisma generate && prisma migrate deploy && tsx prisma/seed.ts",
     "dev": "next dev -H localhost",
     "build": "prisma generate && next build",
     "start": "next start -H localhost",
-    "seed": "tsx prisma/seed.ts",
+    "postinstall": "prisma generate",
     "test:policy": "tsx --test tests/policy.test.ts",
     "test:e2e": "tsx --test --test-concurrency=1 tests/e2e.test.ts",
-    "typecheck": "tsc --noEmit",
-    "vercel-build": "prisma generate && DATABASE_URL=\"${DATABASE_URL_UNPOOLED:-$DATABASE_URL}\" prisma migrate deploy && tsx prisma/seed-if-empty.ts && next build"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
-    "bcryptjs": "^3.0.3",
     "next": "^15.5.31",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -27,7 +23,6 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "embedded-postgres": "^19.0.0-beta.20",
     "prisma": "^6.19.3",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
