@@ -1,0 +1,6 @@
+# Optional alternative to `npm run db`
+services:
+  db:
+    image: postgres:17
+    environment: { POSTGRES_USER: keylend, POSTGRES_PASSWORD: keylend, POSTGRES_DB: keylend_app }
+    ports: ["5433:5432"]

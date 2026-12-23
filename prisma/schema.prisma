@@ -1,0 +1,343 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleKey {
+  REQUESTER
+  MANAGER
+  TOOL_ADMIN
+  SECURITY
+}
+
+enum RequestState {
+  DRAFT
+  SUBMITTED
+  VALIDATING
+  BLOCKED
+  AWAITING_APPROVAL
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  ISSUING
+  ISSUE_FAILED
+  FULFILLED
+  RESOLVED_WITHOUT_KEY
+  WITHDRAWN
+}
+
+enum RequestType {
+  NEW
+  RENEWAL
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CHANGES
+  SUPERSEDED
+}
+
+enum CredentialStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+  EXPIRED
+}
+
+enum LoanStatus {
+  ACTIVE
+  IN_REVIEW
+  SUSPENDED
+  EXPIRED
+  REVOKED
+  ENDED
+}
+
+enum JobStatus {
+  QUEUED
+  SUCCEEDED
+  FAILED
+}
+
+model Role {
+  key   RoleKey @id
+  name  String
+  users User[]
+}
+
+model Team {
+  id           String  @id @default(cuid())
+  name         String  @unique
+  managerId    String?
+  manager      User?   @relation("TeamManager", fields: [managerId], references: [id])
+  backupTeamId String?
+  members      User[]  @relation("TeamMembers")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String    @unique
+  email        String    @unique
+  passwordHash String?
+  roleKey      RoleKey   @default(REQUESTER)
+  role         Role      @relation(fields: [roleKey], references: [key])
+  teamId       String
+  team         Team      @relation("TeamMembers", fields: [teamId], references: [id])
+  employed     Boolean   @default(true)
+  demoListed   Boolean   @default(false)
+  managerOf    Team[]    @relation("TeamManager")
+  sessions     Session[]
+}
+
+model Session {
+  tokenHash String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+}
+
+model Tool {
+  id            String     @id @default(cuid())
+  name          String     @unique
+  adminId       String
+  backupAdminId String
+  lastCheckedAt DateTime?
+  resources     Resource[]
+}
+
+model Resource {
+  key           String  @id
+  toolId        String
+  tool          Tool    @relation(fields: [toolId], references: [id], onDelete: Cascade)
+  name          String
+  sensitivity   String // INTERNAL | CONFIDENTIAL | CUSTOMER | FINANCIAL | CODE
+  serious       Boolean @default(false)
+  minPermission String // READ | POST | WRITE | ADMIN
+  minReach      String // ONE | SELECTED | ALL
+  templateKey   String?
+  access        String // plain-language description of the narrowest access
+  confirmText   String?
+  ownerTeam     String?
+}
+
+model AccessTemplate {
+  key         String  @id
+  name        String
+  resourceKey String
+  permission  String
+  reach       String
+  maxDays     Int
+  autoApprove Boolean @default(false)
+}
+
+model Credential {
+  id                    String           @id @default(cuid())
+  keyId                 String           @unique
+  connects              String
+  capability            String
+  accessLevel           String
+  toolId                String
+  resourceKey           String?
+  teamId                String?
+  environment           String           @default("Production")
+  creatorName           String?
+  creatorEmployed       Boolean?
+  purpose               String?
+  ownerId               String?
+  lastUsedAt            DateTime?
+  turnOffImpact         String?
+  notice                String?
+  sharedOutput          String?
+  sensitivity           String
+  reach                 String
+  riskLevel             String
+  recommendedPermission String?
+  critical              Boolean          @default(false)
+  status                CredentialStatus @default(ACTIVE)
+  source                String // IMPORTED | KEYLEND
+  createdAt             DateTime
+  expiresAt             DateTime?
+  reviewDate            DateTime?
+  pendingBorrowerId     String?
+  transferDueAt         DateTime?
+  reviewStage           Int              @default(0)
+  pauseDueAt            DateTime?
+  confirmRun            Boolean          @default(false)
+
+  @@index([toolId, resourceKey])
+  @@index([ownerId])
+  @@index([status])
+}
+
+model Request {
+  id              String       @id @default(cuid())
+  publicId        String       @unique
+  type            RequestType  @default(NEW)
+  loanId          String?
+  state           RequestState @default(DRAFT)
+  step            Int          @default(0)
+  requesterId     String
+  borrowerId      String
+  teamId          String?
+  leadId          String?
+  backupTeamId    String?
+  transferRoute   String       @default("")
+  toolId          String?
+  environment     String       @default("Production")
+  application     String       @default("")
+  resourceKey     String?
+  action          String       @default("")
+  process         String       @default("")
+  permission      String       @default("")
+  reach           String       @default("")
+  resourceDetail  String       @default("")
+  sensitivity     String       @default("")
+  consequence     String       @default("")
+  frequency       String       @default("")
+  durationDays    Int          @default(90)
+  reviewDate      DateTime?
+  expiryDate      DateTime?
+  offSwitch       String       @default("")
+  turnOffImpact   String       @default("")
+  recallPlan      String       @default("")
+  rollbackPlan    String       @default("")
+  emergency       Boolean      @default(false)
+  incidentId      String       @default("")
+  reason          String       @default("")
+  neededBy        DateTime?
+  sourceText      String?
+  sourceSubmitted DateTime?
+  matchChecked    Boolean      @default(false)
+  matchCredId     String?
+  shareStatus     String?
+  diffReason      String       @default("")
+  riskLevel       String?
+  risk            Json?
+  asked           Json?
+  granted         Json?
+  blockedReason   String?
+  submittedAt     DateTime?
+  round           Int          @default(0)
+  createdAt       DateTime
+  updatedAt       DateTime     @updatedAt
+
+  @@index([requesterId])
+  @@index([borrowerId])
+  @@index([state])
+}
+
+model Approval {
+  id         String         @id @default(cuid())
+  requestId  String
+  round      Int
+  slot       String // TOOL_ADMIN | MANAGER | SECURITY
+  approverId String
+  status     ApprovalStatus @default(PENDING)
+  reason     String?
+  conditions String?
+  narrowed   Boolean        @default(false)
+  dueAt      DateTime
+  escalateAt DateTime?
+  escalated  Boolean        @default(false)
+  decidedAt  DateTime?
+
+  @@index([approverId, status])
+  @@index([requestId])
+}
+
+model Loan {
+  id                String     @id @default(cuid())
+  publicId          String     @unique
+  requestId         String?
+  credentialId      String     @unique
+  borrowerId        String
+  backupTeamId      String?
+  leadId            String?
+  purpose           String
+  permission        String
+  reach             String
+  accessLimit       String
+  templateKey       String?
+  frequency         String     @default("")
+  offSwitch         String     @default("")
+  turnOffImpact     String     @default("")
+  recallPlan        String     @default("")
+  rollbackPlan      String     @default("")
+  status            LoanStatus @default(ACTIVE)
+  emergency         Boolean    @default(false)
+  fullRecordDueAt   DateTime?
+  fullRecordAt      DateTime?
+  nextDayReviewAt   DateTime?
+  reviewDone        Boolean    @default(false)
+  reviewReminded    Boolean    @default(false)
+  startedAt         DateTime
+
+  @@index([borrowerId])
+  @@index([status])
+}
+
+model Incident {
+  id          String   @id @default(cuid())
+  reference   String
+  requestId   String?
+  summary     String
+  kind        String // PRODUCTION | LEAK
+  openedAt    DateTime
+}
+
+model IssuanceJob {
+  id           String    @id @default(cuid())
+  requestId    String?
+  credentialId String?
+  kind         String // ISSUE | REPLACE
+  status       JobStatus @default(QUEUED)
+  attempts     Int       @default(0)
+  error        String?
+  reference    String?
+  runAfter     DateTime
+
+  @@index([status])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  link      String
+  read      Boolean  @default(false)
+  createdAt DateTime
+
+  @@index([userId, read])
+}
+
+model AuditEvent {
+  id            Int      @id @default(autoincrement())
+  actorId       String?
+  actorName     String
+  role          String
+  action        String
+  category      String   @default("workflow")
+  subjectType   String
+  subjectId     String
+  reason        String?
+  previousState String?
+  newState      String?
+  simulated     Boolean  @default(false)
+  at            DateTime
+
+  @@index([subjectType, subjectId])
+}
+
+model Setting {
+  id           Int      @id @default(1)
+  demoAnchor   DateTime
+  realAnchor   DateTime
+  failNext     Boolean  @default(false)
+}
