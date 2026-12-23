@@ -68,6 +68,10 @@ The workbook's four requests have already been sent when the demo starts. R-1 is
 
 Demo assumptions the workbook doesn't cover: Finance Systems owns billing and finance data, Marketing owns CRM data, other customer data falls to Security, and "Department Head" is a demo account. Reminders and escalations run while the app is in use; messages stay inside the app.
 
+## The single-page prototype
+
+`prototype/index.html` is the clickable prototype: the four requests, for the requester and the person deciding. It needs no database or sign-in and saves in the visitor's browser. `vercel.json` makes Vercel serve it. To host the full app below instead, delete `vercel.json`.
+
 ## Put it online (Vercel)
 
 1. Import this repository at vercel.com/new.
